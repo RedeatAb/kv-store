@@ -20,7 +20,7 @@ printf 'SET name Ada\nGET name\nEXIT\n' | python main.py
 
 `SET` `GET` `DEL` `EXISTS` `MSET` `MGET` `EXPIRE` `TTL` `RANGE` `BEGIN` `COMMIT` `ABORT` `HSET` `HGET` `HGETALL` `LPUSH` `RPUSH` `LRANGE` `INCR` `DECR` `FLUSHDB` `EXIT`
 
-Missing keys print an empty line. Errors start with `ERR`. `EXPIRE` uses milliseconds by default (set `KV_TTL_UNIT=seconds` for seconds).
+Missing keys print an empty line. Errors start with `ERR`. `EXPIRE` and `TTL` use seconds. Lists also support `LPOP`, `RPOP` and `LLEN`.
 
 ## How it works
 

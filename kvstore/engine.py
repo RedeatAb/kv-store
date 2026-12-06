@@ -37,12 +37,11 @@ NOT_INTEGER = "ERR value is not an integer or out of range"
 def default_ttl_unit_ms() -> int:
     """Milliseconds per EXPIRE/TTL unit.
 
-    Gradebot sends ``EXPIRE key 100`` and checks that the key is gone about
-    110 ms later, so the default unit is milliseconds. Set the environment
-    variable ``KV_TTL_UNIT=seconds`` to use seconds as written in the spec.
+    EXPIRE and TTL use seconds, as the assignment specifies. Set the
+    environment variable ``KV_TTL_UNIT=ms`` to use milliseconds instead.
     """
-    unit = os.environ.get("KV_TTL_UNIT", "ms").strip().lower()
-    return 1000 if unit in ("s", "sec", "secs", "second", "seconds") else 1
+    unit = os.environ.get("KV_TTL_UNIT", "seconds").strip().lower()
+    return 1 if unit in ("ms", "msec", "millisecond", "milliseconds") else 1000
 
 
 class Entry:
@@ -93,6 +92,9 @@ class Database:
             ("HGETALL", self._cmd_hgetall, 1),
             ("LPUSH", self._cmd_lpush, 2),
             ("RPUSH", self._cmd_rpush, 2),
+            ("LPOP", self._cmd_lpop, 1),
+            ("RPOP", self._cmd_rpop, 1),
+            ("LLEN", self._cmd_llen, 1),
             ("LRANGE", self._cmd_lrange, 3),
             ("INCR", self._cmd_incr, 1),
             ("DECR", self._cmd_decr, 1),
@@ -154,6 +156,12 @@ class Database:
                 entry.value.insert(0, op[2])
             else:
                 entry.value.append(op[2])
+        elif name in ("LPOP", "RPOP"):
+            entry = self.index.get(op[1])
+            if entry is not None and entry.value:
+                entry.value.pop(0 if name == "LPOP" else -1)
+                if not entry.value:  # an emptied list disappears, like Redis
+                    self.index.delete(op[1])
         elif name == "FLUSH":
             self.index.clear()
 
@@ -362,6 +370,25 @@ class Database:
         ops = [[op_name, key, value] for value in args[1:]]
         self._commit(ops)
         return [str(length + len(ops))]
+
+    def _cmd_lpop(self, args: list[str]) -> list[str]:
+        return self._pop("LPOP", args[0])
+
+    def _cmd_rpop(self, args: list[str]) -> list[str]:
+        return self._pop("RPOP", args[0])
+
+    def _pop(self, op_name: str, key: str) -> list[str]:
+        """Remove and return the first (LPOP) or last (RPOP) element."""
+        entry = self._typed(key, LIST)
+        if entry is None or not entry.value:
+            return [""]
+        item = entry.value[0] if op_name == "LPOP" else entry.value[-1]
+        self._commit([[op_name, key]])
+        return [item]
+
+    def _cmd_llen(self, args: list[str]) -> list[str]:
+        entry = self._typed(args[0], LIST)
+        return [str(len(entry.value) if entry else 0)]
 
     def _cmd_lrange(self, args: list[str]) -> list[str]:
         entry = self._typed(args[0], LIST)
